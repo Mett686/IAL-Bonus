@@ -10,32 +10,40 @@ https://adventofcode.com/2026/day/8
 Je potřeba Python 3.10 nebo novější a knihovna Matplotlib:
 
 ```sh
-python3 -m pip install -r requirements.txt
+python3 -m pip install matplotlib
 python3 substring_benchmark.py
 ```
 
 Skript změří všechny počáteční indexy z `DEFAULT_SIZES` pro délky hesla
-5, 10, 25, 50, 100, 500 a 1000 znaků. Každý případ zopakuje stokrát.
+10, 50, 100 a 500 znaků. Výchozí počáteční indexy jsou 1 000 až 1 000 000.
+Každé měření spustí v dávce dlouhé přibližně 10 ms,
+sedm dávek zopakuje a jako výsledek uvede medián času na jedno volání.
 Během měření přepisuje stavový řádek; po dokončení vypíše výslednou tabulku
-včetně poměru zrychlení. Pro každou délku hesla uloží samostatný graf vedle
-skriptu, například `benchmark_10.png` nebo `benchmark_1000.png`. Každý graf
+v sekundách včetně poměru zrychlení. Grafy také zobrazují medián v sekundách.
+Pro každou délku hesla uloží samostatný graf vedle
+skriptu, například `benchmark_10.png` nebo `benchmark_500.png`. Každý graf
 porovnává obě řešení. Počet opakování, počáteční indexy, délky hesla i náhodný
 seed lze změnit předáním parametrů funkci `benchmark`:
+
+Výchozí `random_seed=42` zajišťuje stejné testovací vstupy při opakovaném
+spuštění; lze jej změnit nebo nastavit na `None`. Krátké funkce se měří dávkově,
+aby režie časovače a jednorázové výkyvy systému měly menší vliv na výsledek.
 
 ```python
 from substring_benchmark import benchmark
 
 for n, password_length, naive_seconds, optimized_seconds in benchmark(
-  sizes=(100_000, 1_000_000),
+  sizes=(1_000, 10_000),
   password_lengths=(10, 50, 100),
-  repetitions=5,
+  repetitions=7,
   random_seed=42,
 ):
   print(n, password_length, naive_seconds, optimized_seconds)
 ```
 
 Funkce `benchmark` vrací seznam čtveřic
-`(n, délka_hesla, průměrný_čas_naivní, průměrný_čas_optimalizovaný)`.
+`(n, délka_hesla, medián_času_naivní, medián_času_optimalizovaný)` s časy
+v sekundách.
 `random_seed` umožňuje zopakovat stejnou sadu náhodných vstupů. Samostatné
 grafy lze vytvořit funkcí `save_benchmark_graph`; vrací cesty k uloženým
 souborům. Pro vlastní použití jsou dostupné také funkce
@@ -55,40 +63,32 @@ kontrola správnosti ani generování vstupu se do naměřeného času nezapoč�
 Čas zahrnuje vlastní vyhledávání a vytvoření výsledného řetězce. Optimalizované
 řešení nevyžaduje samostatné předzpracování.
 
-Každý graf zobrazuje průměrný čas obou řešení podle `n` pro jednu délku hesla.
+Každý graf zobrazuje medián času na volání podle `n` pro jednu délku hesla.
 Obě osy používají logaritmické měřítko.
 
 ### Asymptotická složitost
 
-Označme `m = len(seed)`, `s = start` a `p = length`. Předpokládáme pevnou
-délku seedu a RAM model, ve kterém jsou operace s celými čísly konstantní.
-Pro pozici `x` algoritmus najde `k`, pro které
-`T_k <= x - m < T_(k+1)`, kde `T_k = k(k+1)/2`. Položíme-li
-`r = x - m - T_k`, převod pozice v obou řešeních ji změní na `2k - r`.
-Protože `k = Θ(√x)`, jedna iterace zmenší velkou pozici přibližně na její
-odmocninu. Počet takových převodů do seedu je tedy `Θ(log log x)`.
+Označme `m = len(seed)`, `s = start` a `p = length`. Seed považujeme za pevně
+velký a počítáme v RAM modelu, kde operace s indexy stojí `O(1)`.
 
-Naivní řešení provede převod zvlášť pro každý z `p` znaků na pozicích
-`s, ..., s+p-1`. Jeho čas je
-`Θ(p + Σ F_m(s+i))`, kde `F_m(x)` je počet převodů pozice `x` do seedu.
-V nejhorším případě je to
-`Θ(p · (1 + log log(s+p+2)))`; pokud celý výsledek leží přímo v seedu,
-čas je `Θ(p)`. Paměť včetně výsledku je `Θ(p)`.
+Naivní řešení postupně vytváří celý řetězec až do indexu `s+p`. Blok číslo
+`k` má délku `k+1`; jeho výřez i přidání stojí `O(k+1)`. Po `K` blocích
+vznikne řetězec délky `m + Θ(K²)`, takže součet práce nad všemi bloky je
+`Θ(K²) = Θ(s+p)`. Jeho časová složitost je tedy **`Θ(s+p)`** a paměťová
+složitost včetně vytvořeného řetězce je **`Θ(s+p)`**.
 
-Optimalizované řešení zpracovává souvislé úseky po blocích. Na jedné úrovni
-rekurze rozdělí nejvýše `p` znaků mezi dílčí úseky a počet úrovní je
-`O(log log(s+p+2))`, protože indexy se při převodu zmenšují stejným způsobem.
-Jeho nejhorší časová složitost je proto také
-`O(p · (1 + log log(s+p+2)))` a výsledek délky `p` vyžaduje alespoň `Ω(p)`
-času. Paměť včetně mezivýsledků je `O(p + log log(s+p+2))`.
+Optimalizované řešení řetězec od začátku nevytváří. Převádí pozice pomocí
+trojúhelníkových bloků. Pro `T_k = k(k+1)/2` a
+`r = x-m-T_k`, kde `T_k <= x-m < T_(k+1)`, převede index `x` na `2k-r`.
+Protože `k = Θ(√x)`, každá úroveň rekurze zmenší velký index přibližně na
+odmocninu, takže hloubka je `O(log log(s+p+2))`. Na jedné úrovni zpracuje
+nejvýše `p` znaků. Časová složitost je proto v nejhorším případě
+**`O(p · (1 + log log(s+p+2)))`**. Paměť včetně mezivýsledků je
+**`O(p + log log(s+p+2))`**.
 
-Optimalizované řešení může být v praxi rychlejší díky menšímu počtu
-operací na znak, ale tyto dvě implementace nemají prokázanou rozdílnou
-asymptotickou složitost: jejich nejhorší časová složitost je stejná.
-Pro splnění požadavku zadání na různé asymptotické složitosti je potřeba
-zvolit nebo implementovat jiný optimalizovaný algoritmus. V přesném bitovém
-modelu Pythonu je navíc třeba započítat cenu operací s celými čísly podle
-počtu bitů v `start`.
+Tato změna dává řešením rozdílnou asymptotickou složitost: naivní varianta
+závisí lineárně na celé pozici `s`, zatímco optimalizovaná zpracovává jen
+požadovaný výsledek `p` a počet úrovní odvozený od `s`.
 
 ## Co doplnit pro odevzdání
 
@@ -96,15 +96,12 @@ počtu bitů v `start`.
   odvozením složitostí, grafem a diskuzí výsledků.
 - Vedle hlavního měření na náhodných datech také měření na relevantních
   hraničních datech.
-- Nahradit nebo doplnit optimalizované řešení tak, aby mělo prokazatelně
-  jinou asymptotickou složitost než naivní varianta.
 - V technické zprávě uvést externí zdroj problému a ověřit, že odkaz uvedený
   výše odpovídá použitému algoritmickému problému.
 
 ## Soubory
 
 - `substring_benchmark.py` – obě řešení, generování seedů, měření a grafy.
-- `requirements.txt` – závislost pro vykreslení grafu.
 - `benchmark_<délka>.png` – samostatný graf pro každou měřenou délku hesla.
 - `find_src.py`, `find_in_seed.py` – původní implementace.
 - `IAL-Bonus-ukol.pdf` – zadání bonusového úkolu.

@@ -1,29 +1,29 @@
 import math
 import random
+import statistics
 import string
 import sys
-import time
-from collections.abc import Iterable
+import timeit
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 
 DEFAULT_SIZES = (
+  10_000,
+  25_000,
+  50_000,
   100_000,
   250_000,
   500_000,
   1_000_000,
-  2_500_000,
-  5_000_000,
-  10_000_000,
-  25_000_000,
-  50_000_000,
-  100_000_000,
   250_000_000,
   500_000_000,
   1_000_000_000
 )
-PASSWORD_LENGTHS = (5, 10, 25, 50, 100, 500, 1000)
+PASSWORD_LENGTHS = (10, 50, 100, 500)
 BenchmarkResult = tuple[int, int, float, float]
+_TARGET_SAMPLE_SECONDS = 0.01
+_MAX_BATCH_ITERATIONS = 1_000_000
 
 
 def _validate_search(seed: str, start: int, length: int) -> None:
@@ -36,19 +36,17 @@ def _validate_search(seed: str, start: int, length: int) -> None:
 
 
 def find_substring_naive(seed: str, start: int, length: int) -> str:
-  """Return a substring using the character-by-character search (zero-based start)."""
+  """Generate the sequence from its seed, then return the requested substring."""
   _validate_search(seed, start, length)
 
-  result = []
-  for offset in range(length):
-    index = start + offset
-    while index >= len(seed):
-      block = (math.isqrt(1 + 8 * (index - len(seed))) - 1) // 2
-      next_block = block + 1
-      block_end = len(seed) + next_block * (next_block + 1) // 2
-      index = block_end - index + block - 1
-    result.append(seed[index])
-  return "".join(result)
+  target = start + length
+  sequence = list(seed)
+  block_index = 0
+  while len(sequence) < target:
+    block = sequence[block_index : 2 * block_index + 1]
+    sequence.extend(reversed(block))
+    block_index += 1
+  return "".join(sequence[start:target])
 
 
 def _find_substring_optimized(seed: str, start: int, length: int) -> str:
@@ -100,12 +98,29 @@ def generate_random_seed(length: int, rng: random.Random | None = None) -> str:
   return "".join(generator.choice(string.ascii_lowercase) for _ in range(length))
 
 
+def _batch_iterations(function: Callable[[], object]) -> int:
+  iterations = 1
+  while True:
+    elapsed = timeit.timeit(function, number=iterations)
+    if elapsed >= _TARGET_SAMPLE_SECONDS / 10 or iterations >= _MAX_BATCH_ITERATIONS:
+      break
+    iterations = min(iterations * 10, _MAX_BATCH_ITERATIONS)
+
+  if elapsed <= 0:
+    return _MAX_BATCH_ITERATIONS
+  estimated_per_call = elapsed / iterations
+  return min(
+    _MAX_BATCH_ITERATIONS,
+    max(1, math.ceil(_TARGET_SAMPLE_SECONDS / estimated_per_call)),
+  )
+
+
 def benchmark(
   sizes: Iterable[int] = DEFAULT_SIZES,
   password_lengths: Iterable[int] = PASSWORD_LENGTHS,
-  repetitions: int = 100,
+  repetitions: int = 7,
   seed_length: int = 32,
-  random_seed: int | None = None,
+  random_seed: int | None = 42,
 ) -> list[BenchmarkResult]:
   """Measure each password length at each start position.
 
@@ -138,27 +153,44 @@ def benchmark(
           f"password length={password_length}."
         )
 
+      naive_call = lambda: find_substring_naive(seed, start, password_length)
+      optimized_call = lambda: find_substring_optimized(
+        seed, start, password_length
+      )
+      naive_iterations = _batch_iterations(naive_call)
+      optimized_iterations = _batch_iterations(optimized_call)
       naive_samples = []
       optimized_samples = []
       if sys.stdout.isatty():
         progress = f"Počítám n={size:,}, délka hesla={password_length}..."
         print(f"\r{progress:<70}", end="", flush=True)
 
-      for _ in range(repetitions):
-        began = time.perf_counter()
-        find_substring_naive(seed, start, password_length)
-        naive_samples.append(time.perf_counter() - began)
-
-        began = time.perf_counter()
-        find_substring_optimized(seed, start, password_length)
-        optimized_samples.append(time.perf_counter() - began)
+      for repetition in range(repetitions):
+        if repetition % 2 == 0:
+          naive_samples.append(
+            timeit.timeit(naive_call, number=naive_iterations) / naive_iterations
+          )
+          optimized_samples.append(
+            timeit.timeit(
+              optimized_call, number=optimized_iterations
+            ) / optimized_iterations
+          )
+        else:
+          optimized_samples.append(
+            timeit.timeit(
+              optimized_call, number=optimized_iterations
+            ) / optimized_iterations
+          )
+          naive_samples.append(
+            timeit.timeit(naive_call, number=naive_iterations) / naive_iterations
+          )
 
       results.append(
         (
           size,
           password_length,
-          sum(naive_samples) / repetitions,
-          sum(optimized_samples) / repetitions,
+          statistics.median(naive_samples),
+          statistics.median(optimized_samples),
         )
       )
 
@@ -212,7 +244,7 @@ def save_benchmark_graph(
       f"Porovnání časů vyhledávání (délka hesla {password_length})"
     )
     axis.set_xlabel("Počáteční index hledání n")
-    axis.set_ylabel("Průměrný čas (s)")
+    axis.set_ylabel("Medián času na volání (s)")
     axis.grid(True, which="both", linestyle=":", alpha=0.6)
     axis.legend(loc="upper left")
     fig.tight_layout()
@@ -237,6 +269,7 @@ if __name__ == "__main__":
   for size, password_length, naive_time, optimized_time in results:
     print(
       f"{size:10,d} {password_length:13d} {naive_time:14.8f} "
-      f"{optimized_time:20.8f} {naive_time / optimized_time:11.2f}×"
+      f"{optimized_time:20.8f} "
+      f"{naive_time / optimized_time:11.2f}×"
     )
   save_benchmark_graph(results)
