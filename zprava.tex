@@ -1,0 +1,208 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[czech]{babel}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{pdflscape} % larger plots on a landscape page
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\title{Vliv datových struktur a přístupu k výpočtu\\na efektivitu hledání podřetězce}
+\author{Bonusový úkol IAL}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Popis problému a zdroj}
+
+Cílem je získat podřetězec délky $p$ z implicitně generovaného řetězce.
+Výchozí řetězec je seed délky $m$ znaků. Dále se postupně připojí bloky vytvořené
+z již vytvořeného řetězce: blok číslo $k$ má délku $k+1$ a jeho obsah je
+obrácený výřez aktuálního řetězce. Konkrétně se zkopíruje $k+1$ znaků od pozice
+$k$ a jejich pořadí se obrátí.
+
+Zadání programu používá:
+\[
+  s=\texttt{start},\qquad p=\texttt{length},\qquad m=\lvert\texttt{seed}\rvert .
+\]
+Měření porovnává počáteční indexy $s$ a délky hesla
+$p\in\{10,50,100,500\}$.
+Zdrojová inspirace a původní formulace úlohy jsou uvedeny na
+\url{https://adventofcode.com/2026/day/8}.
+
+Naivní řešení generuje celý řetězec od začátku, dokud jeho délka nedosáhne
+$s+p$, a následně vrátí výřez $[s,s+p)$. Optimalizované řešení nepřipravuje
+celý řetězec. Pomocí hranic trojúhelníkových bloků přímo spočítá zdrojovou
+pozici a rekurzivně zrekonstruuje pouze požadované části.
+
+\section{Algoritmy a složitost}
+
+Nechť trojúhelníkové číslo definujeme jako
+\[
+  T_k = \frac{k(k+1)}{2}.
+\]
+Naivní algoritmus buduje celý řetězec postupně od začátku. K původnímu seedu
+délky $m$ připojuje bloky o délkách $1, 2, \ldots, K$, dokud celková délka
+řetězce nepřesáhne požadovaný konec výřezu $s+p$. Počet přidaných znaků po $K$
+krocích je roven právě trojúhelníkovému číslu $T_K$, což dává podmínku
+\[
+  m + \frac{K(K+1)}{2} \ge s + p.
+\]
+Z toho vyplývá, že algoritmus musí vykonat $K = \Theta(\sqrt{\max(0, s+p-m)})$
+iterací (bloků), pro velké $s+p$ tedy $K = \Theta(\sqrt{s+p})$.
+
+Celková časová složitost se skládá ze dvou fází: nejprve generování celého
+prefixu až do délky $s+p$, což vyžaduje zpracovat $\Theta(s+p)$ znaků (při
+efektivním připojování do dynamického pole, např. \texttt{list} či
+\texttt{bytearray} v Pythonu, je tato operace amortizovaně lineární), a poté
+extrakce výsledného výřezu $[s, s+p)$, která trvá $\Theta(p)$ času. Protože je
+pro $s+p > m$ délka generovaného prefixu dominantní, výsledná časová i
+prostorová složitost naivního řešení je
+\[
+  T_{\mathrm{naiv}}(s,p) = \Theta(s+p),
+  \qquad
+  M_{\mathrm{naiv}}(s,p) = \Theta(s+p).
+\]
+V základním případě, kdy požadovaný výřez leží celý již ve výchozím seedu
+($s+p \le m$), se žádné další bloky negenerují a složitost klesá na $\Theta(p)$.
+
+Optimalizované řešení pro pozici $s$ určí index bloku $k$ takový, že
+\[
+  T_k \leq s - m < T_{k+1}.
+\]
+Díky uzavřenému vzorci pro $T_k$ probíhá tento převod pomocí celočíselné odmocniny
+v čase $O(1)$. Požadovaný úsek délky $p$ se následně rozdělí přes hranice bloků
+a každá část se vyřeší rekurzivně. Protože $T_k \approx k^2/2$, platí
+$k \approx \sqrt{2(s-m)}$; jak nové počáteční pozice, tak délky podúloh v každé
+úrovni klesají přibližně na odmocninu předchozí velikosti $M = \max(s,p)$
+($M \to M^{1/2} \to M^{1/4} \to \dots$). Hloubka rekurze je proto
+\[
+  d = O\bigl(\log\log(s + p + 2)\bigr).
+\]
+Dělení intervalu je disjunktní --- žádný znak se na jedné úrovni nezpracovává
+vícekrát. Součet délek podproblémů $\sum \ell_i$ v libovolné hloubce nepřesáhne $p$.
+V uzlu délky $\ell$ trvá režie cyklu $O(\sqrt{\ell})$ a otočení i spojení
+podřetězců $O(\ell)$, takže celková práce jedné úrovně je $O(p)$.
+Vynásobením hloubkou rekurze dostáváme (při konstantní ceně aritmetiky)
+\[
+  T_{\mathrm{opt}}(s, p) = O\bigl(p\bigl(1 + \log\log(s + p + 2)\bigr)\bigr),
+\]
+kde člen $+1$ pokrývá bázový případ; triviální dolní mez je $\Omega(p)$.
+Rekurzivní zásobník zabere $O(\log\log(s+p+2))$ rámců a mezivýsledky v Pythonu
+včetně výstupu $O(p)$, celková paměťová složitost je tedy
+\[
+  M_{\mathrm{opt}}(s,p) = O\bigl(p + \log\log(s+p+2)\bigr), \text{ v praxi } O(p).
+\]
+
+\section{Metodika měření}
+
+Obě řešení jsou implementována ve stejném jazyce Python 3.13.
+Měření probíhá nad náhodným seedem délky $m=32$ znaků; generátor je inicializován
+seedem \texttt{42}, takže výsledek je reprodukovatelný. Vstupem je počáteční index
+\[
+  s\in\{10^3,2.5\cdot10^3,5\cdot10^3,10^4,2.5\cdot10^4,
+  5\cdot10^4,10^5,2.5\cdot10^5,5\cdot10^5,10^6\}.
+\]
+Pro každou hodnotu $s$ se měřily délky $p\in\{10,50,100,500\}$.
+Hraničním případem je délka hesla $p=500$ při počátečním indexu $s=1000$.
+
+Generování seedu, kontroly správnosti a výpis výsledků nejsou zahrnuty do
+časovače. Každý případ se měří sedmkrát dávkami přibližně 10\,ms a tabulka
+uvádí aritmetický průměr časů na jedno volání. Pořadí naivního a optimalizovaného
+algoritmu se střídá.
+Ověření shodnosti obou funkcí probíhá před měřením.
+
+Testovací prostředí je WSL2 s Linuxem 6.18.58.1 a procesorem AMD Ryzen 7 9700X
+(8 jader, 16 vláken); použit byl Python 3.13.13. Grafy používají logaritmické
+měřítko obou os.
+
+\section{Výsledky}
+
+Aktuální výstupní tabulka potvrzuje růst času naivního řešení s rostoucím $s$:
+například při $p=10$ se čas zvýšil z $8.51\,\mu\mathrm{s}$ při $s=10^3$
+na $2.15\,\mathrm{ms}$ při $s=10^6$. Optimalizované řešení se v těchto
+případech pohybovalo kolem jedné mikrosekundy. U $p=500$ se předpokládaná
+výhoda optimalizace zvýrazní méně; při $s=1000$ bylo optimalizované řešení
+přibližně 1.07krát rychlejší.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{r r r r r r}
+\toprule
+$s$ & $p$ & naivní [s] & optimalizovaný [s] & zrychlení & případ \\
+\midrule
+$10^3$ & 10 & $8.510\times10^{-6}$ & $6.918\times10^{-7}$ & $12.30\times$ & malý \\
+$10^6$ & 10 & $2.153\times10^{-3}$ & $9.486\times10^{-7}$ & $2270\times$ & velký \\
+$10^3$ & 500 & $1.275\times10^{-5}$ & $1.191\times10^{-5}$ & $1.07\times$ & hraniční ($p=500$, $s=1000$) \\
+$10^6$ & 500 & $2.222\times10^{-3}$ & $1.105\times10^{-5}$ & $201\times$ & velký \\
+\bottomrule
+\end{tabular}
+\caption{Vybrané naměřené hodnoty z reprodukovatelného běhu ($m=32$).}
+\end{table}
+
+
+\section{Diskuze}
+
+Pro malá $s$ (blízká délce seedu $m$) může výrazná rekurzivní režie
+optimalizovaného algoritmu vyrovnat nebo převážit jeho výhodu bez budování celé
+posloupnosti. Když $s$ a $p$ rostou, naivní řešení musí alokovat a procházet
+stále větší řetězec, zatímco optimalizované řešení zpracovává především $p$
+znaků. Proto se s rostoucím $s$ rozdíl typicky zvětšuje.
+
+Pro $p=500$ se při malém $s$ často nevyplatí rekurzivní rozdělování a obě
+řešení jsou blízko sebe: při $s=1000$ bylo naměřené zrychlení přibližně
+1.07krát ve prospěch optimalizovaného řešení. Při $s=10^6$ je již
+v naměřených datech optimalizované řešení zhruba 201krát rychlejší. Úplné číslo zrychlení závisí
+na konkrétním počítači, ale směr odpovídá teoretickému odvození.
+
+Výkyvy u jednotlivých bodů mohou být způsobeny správou paměti, plánovačem
+procesu nebo cache. Výsledky potvrzuje použití reprodukovatelného seedu,
+aritmetického průměru ze sedmi dávek a střídání pořadí měření.
+
+\section{Závěr}
+
+Naivní řešení vygeneruje celé prefixové pole a jeho čas i paměť jsou
+$\Theta(s+p)$ (pro $s+p > m$). Optimalizované řešení využívá hranic
+trojúhelníkových bloků a pracuje v čase $O\bigl(p(1+\log\log(s+p+2))\bigr)$
+a paměti $O\bigl(p+\log\log(s+p+2)\bigr)$. Praktická měření ukazují, že roste-li
+$s$ nad tisíce znaků, vzniká výrazný rozdíl, zejména pro kratší délky $p$.
+Složité blokové chování se však při malých vstupních velikostech $(s, p, m)$
+může projevit režijně a bod zlomu závisí na vzájemném poměru $s$, $p$ a $m$.
+
+\clearpage
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{benchmark_10.png}
+\caption{Porovnání obou řešení pro délku hesla $p=10$. Obě osy jsou logaritmické a měřicí jednotka času je sekunda.}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{benchmark_50.png}
+\caption{Porovnání obou řešení pro délku hesla $p=50$. Obě osy jsou logaritmické a měřicí jednotka času je sekunda.}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{benchmark_100.png}
+\caption{Porovnání obou řešení pro délku hesla $p=100$. Obě osy jsou logaritmické a měřicí jednotka času je sekunda.}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{benchmark_500.png}
+\caption{Porovnání obou řešení pro délku hesla $p=500$. Obě osy jsou logaritmické a měřicí jednotka času je sekunda.}
+\end{figure}
+
+\end{document}

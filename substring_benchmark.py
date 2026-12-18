@@ -9,6 +9,9 @@ from pathlib import Path
 
 
 DEFAULT_SIZES = (
+  1_000,
+  2_500,
+  5_000,
   10_000,
   25_000,
   50_000,
@@ -16,9 +19,6 @@ DEFAULT_SIZES = (
   250_000,
   500_000,
   1_000_000,
-  250_000_000,
-  500_000_000,
-  1_000_000_000
 )
 PASSWORD_LENGTHS = (10, 50, 100, 500)
 BenchmarkResult = tuple[int, int, float, float]
@@ -189,8 +189,8 @@ def benchmark(
         (
           size,
           password_length,
-          statistics.median(naive_samples),
-          statistics.median(optimized_samples),
+          statistics.fmean(naive_samples),
+          statistics.fmean(optimized_samples),
         )
       )
 
