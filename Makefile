@@ -12,6 +12,9 @@ benchmark run:
 zprava.pdf: zprava.tex
 	$(PDFLATEX) -interaction=nonstopmode -halt-on-error $<
 
+zip: zprava.pdf README.md substring_benchmark.py
+	zip xknotem00 zprava.pdf README.md substring_benchmark.py
+
 install:
 	$(PYTHON) -m pip install matplotlib
 

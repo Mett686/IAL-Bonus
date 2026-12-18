@@ -59,4 +59,4 @@ souborům. Pro vlastní použití jsou dostupné také funkce
 - `substring_benchmark.py` – obě řešení, generování seedů, měření a grafy.
 - `IAL-Bonus-ukol.pdf` – zadání bonusového úkolu.
 - `zprava.tex` – zdrojový soubor technické zprávy.
-- `IAL_Bonus.pdf` – technická zpráva ve formátu PDF.
+- `zprava.pdf` – technická zpráva ve formátu PDF.
